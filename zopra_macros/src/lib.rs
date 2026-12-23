@@ -585,7 +585,7 @@ impl Rewriter {
             let value = &call.args[0];
             call.args[0] = match value {
                 Expr::Lit(syn::ExprLit { lit: syn::Lit::Str(lit), .. }) => {
-                    parse_quote!(|| ::gpui_kit::SharedString::new_static(#lit))
+                    parse_quote!(|| ::zopra::gpui_kit::SharedString::new_static(#lit))
                 }
                 value => parse_quote!(|| #value),
             };
@@ -1184,6 +1184,11 @@ fn generate_component(mut input: ItemFn) -> syn::Result<TokenStream2> {
             _ => prop.name.to_token_stream(),
         })
         .collect::<Vec<_>>();
+    // only a component that takes `key` as a prop needs its own copy
+    let keep_key = props
+        .iter()
+        .any(|prop| matches!(prop.role, Role::Key))
+        .then(|| quote!(let __zopra_given = __zopra_key.clone();));
     let field_types = props
         .iter()
         .filter(|prop| !matches!(prop.role, Role::Key))
@@ -1408,7 +1413,7 @@ fn generate_component(mut input: ItemFn) -> syn::Result<TokenStream2> {
             {
                 let #props_ident { __zopra_key, __zopra_marker: _, #(#fields,)* } = self;
                 #take_values
-                let __zopra_given = __zopra_key.clone();
+                #keep_key
                 // instances from one call site keep apart state by key, else by render order
                 let key = __zopra_key.unwrap_or_else(|| {
                     ::zopra::gpui_kit::ElementId::from(::zopra::__private::occurrence(&site, cx))

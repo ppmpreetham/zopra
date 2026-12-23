@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::ops::Range;
 
@@ -211,6 +212,17 @@ impl<T: Clone + 'static> DeclarativeTableDelegate<T> {
         self.data.slice(cx).get(self.data_index(row))
     }
 
+    /// A row that doesn't borrow `cx`: owned rows are borrowed, a signal's row is cloned.
+    fn detached_row(&self, row_ix: usize, cx: &App) -> Option<Cow<'_, T>> {
+        match &self.data {
+            Rows::Owned(rows) => {
+                let row = row_ix.checked_sub(self.data_offset)?;
+                rows.get(self.data_index(row)).map(Cow::Borrowed)
+            }
+            Rows::Signal(_) => self.get_data(row_ix, cx).cloned().map(Cow::Owned),
+        }
+    }
+
     #[must_use]
     pub fn render_row(
         mut self,
@@ -319,7 +331,7 @@ impl<T: Clone + 'static> DeclarativeTableDelegate<T> {
     }
 }
 
-/// Context menus and custom rows need `cx` mutably, so they get a clone of their one row.
+/// Context menus and custom rows need `cx` mutably, so a signal's row is cloned for them.
 impl<T: Clone + 'static> TableDelegate for DeclarativeTableDelegate<T> {
     fn columns_count(&self, _cx: &App) -> usize {
         self.columns.len()
@@ -376,7 +388,7 @@ impl<T: Clone + 'static> TableDelegate for DeclarativeTableDelegate<T> {
         window: &mut Window,
         cx: &mut Context<TableState<Self>>,
     ) -> PopupMenu {
-        match (&self.on_context_menu, self.get_data(row_ix, cx).cloned()) {
+        match (&self.on_context_menu, self.detached_row(row_ix, cx)) {
             (Some(handler), Some(item)) => handler(&item, self.resolved_index(row_ix), menu, window, cx),
             _ => menu,
         }
@@ -389,7 +401,7 @@ impl<T: Clone + 'static> TableDelegate for DeclarativeTableDelegate<T> {
         cx: &mut Context<TableState<Self>>,
     ) -> Stateful<Div> {
         if let Some(handler) = &self.render_row
-            && let Some(item) = self.get_data(row_ix, cx).cloned()
+            && let Some(item) = self.detached_row(row_ix, cx)
         {
             return handler(self.resolved_index(row_ix), &item, window, cx);
         }

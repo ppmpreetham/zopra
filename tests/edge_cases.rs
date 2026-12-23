@@ -191,3 +191,41 @@ async fn signal_rows_update_only_after_a_write(cx: &mut TestAppContext) {
     });
 }
 // #endregion
+
+struct Uncloned(u32);
+
+impl Clone for Uncloned {
+    fn clone(&self) -> Self {
+        panic!("owned table rows are borrowed, not cloned")
+    }
+}
+
+#[gpui_kit::test]
+async fn custom_rows_borrow_owned_data(cx: &mut TestAppContext) {
+    use gpui_kit::component::table::{Column, TableDelegate, TableState};
+    use gpui_kit::{AppContext, InteractiveElement};
+    use zopra::components::declarative_table::{DeclarativeTableDelegate, Rows};
+
+    cx.update(gpui_kit::init);
+    let seen = Rc::new(RefCell::new(Vec::new()));
+    let log = Rc::clone(&seen);
+    let window = cx.add_empty_window();
+    window.update(|window, cx| {
+        let delegate = DeclarativeTableDelegate::new(
+            Rows::Owned(vec![Uncloned(7), Uncloned(8)]),
+            vec![Column::new("id", "Id")],
+            |_: &Uncloned, _: &str| div().into_any_element(),
+        )
+        .render_row(move |index, row, _, _| {
+            log.borrow_mut().push((index, row.0));
+            div().id(index)
+        });
+        let table = cx.new(|cx| TableState::new(delegate, window, cx));
+        table.update(cx, |table, cx| {
+            for row in 0..3 {
+                _ = table.delegate_mut().render_tr(row, window, cx);
+            }
+        });
+    });
+    assert_eq!(*seen.borrow(), vec![(0, 7), (1, 8)]);
+}

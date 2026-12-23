@@ -1,7 +1,8 @@
 use std::marker::PhantomData;
 
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext, IntoElement, Render, Window, WindowHandle, WindowOptions,
+    AnyWindowHandle, App, AppContext, AsyncApp, IntoElement, Render, Task, Window, WindowHandle,
+    WindowOptions,
 };
 
 use super::{Signal, use_signal};
@@ -22,19 +23,44 @@ where
     F: Fn() -> WindowOptions + 'static,
 {
     /// Opens a window and renders its root view with that window's own GPUI context.
-    pub fn open<R, E>(self, render: R, cx: &mut App) -> anyhow::Result<AnyWindowHandle>
+    ///
+    /// Await the task for the window's handle, or drop it: the window opens either way.
+    pub fn open<R, E>(self, render: R, cx: &mut App) -> Task<anyhow::Result<AnyWindowHandle>>
     where
         R: FnMut(&mut Window, &mut App) -> E + 'static,
         E: IntoElement + 'static,
     {
         let options = (self.0.read(cx))();
-        let handle: WindowHandle<WindowRoot<R, E>> = cx.open_window(options, |_, cx| {
+        let opened = cx.open_window(options, |_, cx| {
             cx.new(|_| WindowRoot {
                 render,
-                output: PhantomData,
+                output: PhantomData::<fn() -> E>,
             })
-        })?;
-        Ok(handle.into())
+        });
+        opened.into_task(cx)
+    }
+}
+
+/// What `App::open_window` returns: a `Result` in older gpui-kit versions, a `Task` in newer ones.
+trait OpenedWindow {
+    fn into_task(self, cx: &mut App) -> Task<anyhow::Result<AnyWindowHandle>>;
+}
+
+impl<V: 'static> OpenedWindow for anyhow::Result<WindowHandle<V>> {
+    fn into_task(self, _: &mut App) -> Task<anyhow::Result<AnyWindowHandle>> {
+        Task::ready(self.map(Into::into))
+    }
+}
+
+impl<V: 'static> OpenedWindow for Task<anyhow::Result<WindowHandle<V>>> {
+    fn into_task(self, cx: &mut App) -> Task<anyhow::Result<AnyWindowHandle>> {
+        // Dropping GPUI's task cancels the window, so a detached task owns it.
+        let (sender, receiver) = futures::channel::oneshot::channel();
+        cx.spawn(async move |_: &mut AsyncApp| {
+            _ = sender.send(self.await.map(Into::into));
+        })
+        .detach();
+        cx.spawn(async move |_: &mut AsyncApp| receiver.await?)
     }
 }
 

@@ -53,3 +53,31 @@ async fn effect_runs_on_mount_and_when_value_dependencies_change(cx: &mut TestAp
     assert_eq!(*runs.borrow(), vec![1, 2]);
 }
 // #endregion
+
+// #region use_window
+struct LauncherProbe(Rc<RefCell<Option<super::WindowLauncher<fn() -> gpui_kit::WindowOptions>>>>);
+
+impl Render for LauncherProbe {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let options: fn() -> gpui_kit::WindowOptions = Default::default;
+        *self.0.borrow_mut() = Some(super::use_window(options, window, cx));
+        div()
+    }
+}
+
+#[gpui_kit::test]
+async fn window_opens_whether_its_task_is_dropped_or_awaited(cx: &mut TestAppContext) {
+    let launcher = Rc::new(RefCell::new(None));
+    let (_view, cx) = cx.add_window_view(|_, _| LauncherProbe(Rc::clone(&launcher)));
+    cx.run_until_parked();
+    let launcher = launcher.borrow().unwrap();
+    assert_eq!(cx.cx.update(|cx| cx.windows().len()), 1);
+
+    drop(cx.cx.update(|cx| launcher.open(|_, _| div(), cx)));
+    cx.run_until_parked();
+    assert_eq!(cx.cx.update(|cx| cx.windows().len()), 2);
+
+    let handle = cx.cx.update(|cx| launcher.open(|_, _| div(), cx)).await.unwrap();
+    assert!(cx.cx.update(|cx| cx.windows().contains(&handle)));
+}
+// #endregion

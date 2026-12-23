@@ -489,7 +489,7 @@ view! {
 
 ### `use_window`
 
-Creates a reusable launcher for another GPUI window. Call `open` from an event handler; the render closure is called with the new window's own context. `open` returns `anyhow::Result<AnyWindowHandle>`.
+Creates a reusable launcher for another GPUI window. Call `open` from an event handler; the render closure is called with the new window's own context. `open` returns `Task<anyhow::Result<AnyWindowHandle>>`: await it for the handle, or drop it and the window still opens.
 
 ```rust
 let browser = use_window(|| WindowOptions {

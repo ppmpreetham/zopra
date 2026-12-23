@@ -16,30 +16,21 @@ pub fn use_editor_ranges(
     let collection = window.use_state(cx, |_, _| None::<RangeDecorationCollection>);
     let prev_decorations = window.use_state(cx, |_, _| Vec::<RangeDecoration>::new());
 
-    let mut is_different = false;
-    prev_decorations.update(cx, |prev, _| {
-        if *prev != decorations {
-            *prev = decorations.clone();
-            is_different = true;
+    if *prev_decorations.read(cx) == decorations {
+        return;
+    }
+    prev_decorations.update(cx, |prev, _| *prev = decorations.clone());
+
+    let uncreated = collection.update(cx, |collection, cx| match collection {
+        Some(collection) => {
+            collection.set(decorations, cx);
+            None
         }
+        None => Some(decorations),
     });
-
-    if is_different {
-        let needs_creation = collection.update(cx, |col, cx| {
-            if let Some(c) = col {
-                c.set(decorations.clone(), cx);
-                false
-            } else {
-                true
-            }
-        });
-
-        if needs_creation {
-            let col = editor.update(cx, |ed, cx| {
-                ed.create_range_decorations_collection(decorations, cx)
-            });
-            collection.update(cx, |c, _| *c = Some(col));
-        }
+    if let Some(decorations) = uncreated {
+        let created = editor.update(cx, |editor, cx| editor.create_range_decorations_collection(decorations, cx));
+        collection.update(cx, |collection, _| *collection = Some(created));
     }
 }
 
@@ -54,29 +45,20 @@ pub fn use_editor_text_styles(
     let collection = window.use_state(cx, |_, _| None::<TextDecorationCollection>);
     let prev_decorations = window.use_state(cx, |_, _| Vec::<TextDecoration>::new());
 
-    let mut is_different = false;
-    prev_decorations.update(cx, |prev, _| {
-        if *prev != decorations {
-            *prev = decorations.clone();
-            is_different = true;
+    if *prev_decorations.read(cx) == decorations {
+        return;
+    }
+    prev_decorations.update(cx, |prev, _| *prev = decorations.clone());
+
+    let uncreated = collection.update(cx, |collection, cx| match collection {
+        Some(collection) => {
+            collection.set(decorations, cx);
+            None
         }
+        None => Some(decorations),
     });
-
-    if is_different {
-        let needs_creation = collection.update(cx, |col, cx| {
-            if let Some(c) = col {
-                c.set(decorations.clone(), cx);
-                false
-            } else {
-                true
-            }
-        });
-
-        if needs_creation {
-            let col = editor.update(cx, |ed, cx| {
-                ed.create_decorations_collection(decorations, cx)
-            });
-            collection.update(cx, |c, _| *c = Some(col));
-        }
+    if let Some(decorations) = uncreated {
+        let created = editor.update(cx, |editor, cx| editor.create_decorations_collection(decorations, cx));
+        collection.update(cx, |collection, _| *collection = Some(created));
     }
 }

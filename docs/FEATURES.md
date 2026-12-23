@@ -4,7 +4,7 @@ Zopra provides several optional features that can be enabled in your `Cargo.toml
 
 ## `wry`
 
-Enables the `WebView` component, backed by `gpui-wry` and `tauri-apps/wry`. This allows you to easily embed full web views into your native GPUI applications using Zopra's declarative `rsx` syntax.
+Enables the `WebView` component, backed by `lb-wry` (a `tauri-apps/wry` fork). This allows you to easily embed full web views into your native GPUI applications using Zopra's declarative `rsx` syntax.
 
 > [!WARNING]
 > Webview works only with transparent={Some(true)} mode.
